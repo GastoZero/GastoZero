@@ -190,6 +190,11 @@ export function adminCreateCatalogService(data: Omit<CatalogService, "id">) {
   return request<CatalogService>("POST", "/admin/catalog", data)
 }
 
+/** `password` vazio ou ausente mantém a senha atual. */
+export function adminUpdateAdmin(adminId: string, updates: { name?: string; email?: string; password?: string }) {
+  return request<AccountSummary>("PATCH", `/admin/admins/${adminId}`, updates)
+}
+
 export function adminUpdateCatalogPrice(
   serviceId: number,
   data: {
