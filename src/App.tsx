@@ -197,7 +197,17 @@ export default function App() {
     users: <AdminUsers />,
     reports: <AdminReports isDark={isDark} />,
     "admin-catalog": <AdminCatalog />,
-    admins: <AdminAdmins />,
+    admins: (
+      <AdminAdmins
+        currentEmail={profile.email}
+        onSelfUpdated={() => {
+          api
+            .fetchMe()
+            .then(({ user }) => setProfile(toProfile(user)))
+            .catch(() => {})
+        }}
+      />
+    ),
     settings,
   }
 

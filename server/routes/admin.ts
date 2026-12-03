@@ -1,7 +1,7 @@
 import { Router } from "express"
 import bcrypt from "bcryptjs"
 import mongoose, { isValidObjectId } from "mongoose"
-import { requireAdmin, requireAuth } from "../middleware/auth.js"
+import { requireAdmin, requireAuth, type AuthRequest } from "../middleware/auth.js"
 import { User } from "../models/User.js"
 import { Subscription } from "../models/Subscription.js"
 import { monthlyCost } from "../../src/lib/format.js"
@@ -107,31 +107,39 @@ async function findStandardUser(rawId: unknown) {
   return User.findOne({ _id: id, ...NOT_ADMIN })
 }
 
-router.patch("/users/:id", async (req, res) => {
-  const user = await findStandardUser(req.params.id)
-  if (!user) return res.status(404).json(USER_NOT_FOUND)
-
-  const { name, email } = req.body ?? {}
+/** Aplica nome e e-mail enviados (os ausentes ficam como estão). Devolve o erro, ou null se deu certo. */
+async function applyAccountUpdates(user: InstanceType<typeof User>, body: unknown) {
+  const { name, email } = (body ?? {}) as Record<string, unknown>
 
   if (name !== undefined) {
     if (typeof name !== "string" || !name.trim()) {
-      return res.status(400).json({ error: "Nome é obrigatório." })
+      return { status: 400, error: "Nome é obrigatório." }
     }
     user.name = name.trim()
   }
 
   if (email !== undefined) {
     if (typeof email !== "string" || !EMAIL_RE.test(email.trim())) {
-      return res.status(400).json({ error: "E-mail inválido." })
+      return { status: 400, error: "E-mail inválido." }
     }
     const normalizedEmail = email.trim().toLowerCase()
     if (normalizedEmail !== user.email) {
       if (await User.exists({ email: normalizedEmail })) {
-        return res.status(409).json({ error: "Já existe uma conta com este e-mail." })
+        return { status: 409, error: "Já existe uma conta com este e-mail." }
       }
       user.email = normalizedEmail
     }
   }
+
+  return null
+}
+
+router.patch("/users/:id", async (req, res) => {
+  const user = await findStandardUser(req.params.id)
+  if (!user) return res.status(404).json(USER_NOT_FOUND)
+
+  const failure = await applyAccountUpdates(user, req.body)
+  if (failure) return res.status(failure.status).json({ error: failure.error })
 
   await user.save()
   res.json(summary(user))
@@ -228,6 +236,33 @@ router.post("/admins", async (req, res) => {
   const result = await createAccount(req.body, "admin")
   if ("error" in result) return res.status(result.status).json({ error: result.error })
   res.status(201).json(summary(result.user))
+})
+
+/**
+ * Edita nome, e-mail e, opcionalmente, define uma nova senha para outro administrador.
+ * A própria senha só muda em Configurações, que pede a senha atual.
+ */
+router.patch("/admins/:id", async (req: AuthRequest, res) => {
+  const id = String(req.params.id)
+  const admin = isValidObjectId(id) ? await User.findOne({ _id: id, role: "admin" }) : null
+  if (!admin) return res.status(404).json({ error: "Administrador não encontrado." })
+
+  const failure = await applyAccountUpdates(admin, req.body)
+  if (failure) return res.status(failure.status).json({ error: failure.error })
+
+  const { password } = req.body ?? {}
+  if (password !== undefined && password !== "") {
+    if (admin.id === req.userId) {
+      return res.status(400).json({ error: "Para trocar a sua própria senha, use Configurações." })
+    }
+    if (typeof password !== "string" || password.length < 6) {
+      return res.status(400).json({ error: "Senha deve ter ao menos 6 caracteres." })
+    }
+    admin.passwordHash = await bcrypt.hash(password, 10)
+  }
+
+  await admin.save()
+  res.json(summary(admin))
 })
 
 const CATALOG_CYCLES = ["monthly", "yearly"]
