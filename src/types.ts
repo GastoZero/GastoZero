@@ -69,6 +69,10 @@ export type ThemePreference = "light" | "dark" | "system"
 export interface NotificationPrefs {
   billing: boolean
   renewal: boolean
+  /** Antecedência dos lembretes de cobrança na tela Alertas. */
+  day1: boolean
+  day3: boolean
+  day7: boolean
 }
 
 export type UserRole = "user" | "admin"

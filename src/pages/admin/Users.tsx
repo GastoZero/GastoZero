@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react"
-import { Pencil, Search, Trash2, X } from "lucide-react"
+import { ArrowDown, ArrowDownWideNarrow, ArrowUp, ArrowUpNarrowWide, Pencil, Search, Trash2, UserPlus, X } from "lucide-react"
 import type { AdminUser, BillingCycle, StoredSubscription, SubscriptionStatus } from "../../types"
 import * as api from "../../lib/api"
 import { useLoad } from "../../lib/useLoad"
@@ -24,13 +24,45 @@ import PriceInput from "../../components/PriceInput"
 
 const errorMessage = (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback)
 
+type SortKey = "createdAt" | "monthlyTotal" | "subscriptions" | "name"
+type SortDir = "asc" | "desc"
+
+/** Critérios de ordenação, com o texto de cada direção e a direção usada ao escolher o critério. */
+const SORTS: Record<SortKey, { label: string; asc: string; desc: string; initial: SortDir }> = {
+  createdAt: { label: "Data de cadastro", asc: "Mais antigos primeiro", desc: "Mais recentes primeiro", initial: "desc" },
+  monthlyTotal: { label: "Gasto mensal", asc: "Menor gasto primeiro", desc: "Maior gasto primeiro", initial: "desc" },
+  subscriptions: { label: "Nº de assinaturas", asc: "Menos assinaturas primeiro", desc: "Mais assinaturas primeiro", initial: "desc" },
+  name: { label: "Nome", asc: "A → Z", desc: "Z → A", initial: "asc" },
+}
+
+function compareUsers(a: AdminUser, b: AdminUser, key: SortKey) {
+  if (key === "name") return a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" })
+  if (key === "createdAt") return a.createdAt.localeCompare(b.createdAt)
+  return a[key] - b[key]
+}
+
 export default function Users() {
   const { data, error, reload } = useLoad(api.adminListUsers)
   const [search, setSearch] = useState("")
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({ key: "createdAt", dir: "desc" })
+  const [creating, setCreating] = useState(false)
+  const [notice, setNotice] = useState("")
+
+  /** Escolhe o critério; clicar de novo no mesmo inverte a ordem. */
+  const sortBy = (key: SortKey) =>
+    setSort(prev =>
+      prev.key === key ? { key, dir: prev.dir === "asc" ? "desc" : "asc" } : { key, dir: SORTS[key].initial },
+    )
+  const toggleDir = () => setSort(prev => ({ ...prev, dir: prev.dir === "asc" ? "desc" : "asc" }))
 
   const term = search.trim().toLowerCase()
-  const filtered = (data ?? []).filter(u => `${u.name} ${u.email}`.toLowerCase().includes(term))
+  const filtered = (data ?? [])
+    .filter(u => `${u.name} ${u.email}`.toLowerCase().includes(term))
+    .sort((a, b) => {
+      const cmp = compareUsers(a, b, sort.key) || a.name.localeCompare(b.name, "pt-BR")
+      return sort.dir === "asc" ? cmp : -cmp
+    })
   // Derivado da lista para refletir edições assim que ela recarrega.
   const selected = data?.find(u => u.id === selectedId) ?? null
 
@@ -43,26 +75,74 @@ export default function Users() {
       />
 
       <div className="px-4 md:px-10 space-y-5">
-        <div className="relative lg:w-72">
-          <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
-          <input
-            type="text"
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            placeholder="Buscar por nome ou e-mail"
-            className="input pl-10"
-          />
+        <div className="flex flex-col lg:flex-row lg:items-center gap-3">
+          <div className="relative lg:w-72">
+            <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
+            <input
+              type="text"
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              placeholder="Buscar por nome ou e-mail"
+              className="input pl-10"
+            />
+          </div>
+
+          <div className="flex gap-2">
+            <label htmlFor="users-sort" className="sr-only">
+              Ordenar por
+            </label>
+            <select
+              id="users-sort"
+              value={sort.key}
+              onChange={e => sortBy(e.target.value as SortKey)}
+              className="input flex-1 lg:w-52"
+            >
+              {(Object.keys(SORTS) as SortKey[]).map(key => (
+                <option key={key} value={key}>
+                  Ordenar por: {SORTS[key].label}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={toggleDir}
+              className="btn-secondary whitespace-nowrap"
+              title="Inverter a ordem"
+              aria-label={`Ordem: ${SORTS[sort.key][sort.dir]}. Clique para inverter.`}
+            >
+              {sort.dir === "asc" ? <ArrowUpNarrowWide size={16} /> : <ArrowDownWideNarrow size={16} />}
+              <span className="hidden sm:inline">{SORTS[sort.key][sort.dir]}</span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setNotice("")
+              setCreating(true)
+            }}
+            className="btn-primary lg:ml-auto"
+          >
+            <UserPlus size={16} />
+            Novo usuário
+          </button>
         </div>
+
+        {notice && (
+          <p role="status" className="text-sm font-medium text-brand">
+            {notice}
+          </p>
+        )}
 
         {!data ? (
           <DataState error={error} />
         ) : (
           <div className="card overflow-hidden">
             <div className="hidden md:grid grid-cols-[minmax(0,1fr)_120px_110px_130px] gap-4 px-5 py-3 border-b border-line eyebrow">
-              <span>Usuário</span>
-              <span>Cadastro</span>
-              <span className="text-right">Assinaturas</span>
-              <span className="text-right">Por mês</span>
+              <SortHeader label="Usuário" sortKey="name" sort={sort} onSort={sortBy} />
+              <SortHeader label="Cadastro" sortKey="createdAt" sort={sort} onSort={sortBy} />
+              <SortHeader label="Assinaturas" sortKey="subscriptions" sort={sort} onSort={sortBy} alignRight />
+              <SortHeader label="Por mês" sortKey="monthlyTotal" sort={sort} onSort={sortBy} alignRight />
             </div>
 
             {filtered.length === 0 && (
@@ -97,6 +177,17 @@ export default function Users() {
         )}
       </div>
 
+      {creating && (
+        <NewUserModal
+          onClose={() => setCreating(false)}
+          onCreated={user => {
+            setCreating(false)
+            setNotice(`Conta de ${user.name} criada. O acesso é pelo e-mail e pela senha inicial.`)
+            reload()
+          }}
+        />
+      )}
+
       {selected && (
         <UserModal
           key={selected.id}
@@ -109,6 +200,127 @@ export default function Users() {
           }}
         />
       )}
+    </div>
+  )
+}
+
+interface SortHeaderProps {
+  label: string
+  sortKey: SortKey
+  sort: { key: SortKey; dir: SortDir }
+  onSort: (key: SortKey) => void
+  alignRight?: boolean
+}
+
+/** Título de coluna clicável: ordena por ela e mostra a direção atual. */
+function SortHeader({ label, sortKey, sort, onSort, alignRight }: SortHeaderProps) {
+  const active = sort.key === sortKey
+  const Arrow = sort.dir === "asc" ? ArrowUp : ArrowDown
+  return (
+    <button
+      type="button"
+      onClick={() => onSort(sortKey)}
+      aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}
+      className={`flex items-center gap-1 uppercase tracking-[inherit] cursor-pointer hover:text-ink transition-colors ${
+        alignRight ? "justify-end" : ""
+      } ${active ? "text-ink" : ""}`}
+    >
+      {label}
+      {active && <Arrow size={12} />}
+    </button>
+  )
+}
+
+const EMPTY_ACCOUNT = { name: "", email: "", password: "" }
+
+function NewUserModal({ onClose, onCreated }: { onClose: () => void; onCreated: (user: AdminUser) => void }) {
+  const [form, setForm] = useState(EMPTY_ACCOUNT)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState("")
+
+  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => {
+    setForm(f => ({ ...f, [k]: e.target.value }))
+    setError("")
+  }
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (saving) return
+    if (!form.name.trim()) return setError("Informe o nome.")
+    if (form.password.length < 6) return setError("A senha deve ter ao menos 6 caracteres.")
+    setSaving(true)
+    try {
+      const user = await api.adminCreateUser({ name: form.name.trim(), email: form.email.trim(), password: form.password })
+      onCreated(user)
+    } catch (err) {
+      setError(errorMessage(err, "Não foi possível cadastrar o usuário."))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="modal-backdrop" onClick={e => e.target === e.currentTarget && !saving && onClose()}>
+      <form onSubmit={handleSubmit} noValidate className="card p-6 max-w-md w-full shadow-2xl space-y-4">
+        <div className="flex items-start justify-between">
+          <div>
+            <h3 className="font-bold text-ink text-xl">Novo usuário</h3>
+            <p className="text-sm text-muted mt-1">A pessoa entra pela tela de login com este e-mail e senha.</p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={saving}
+            aria-label="Fechar"
+            className="w-8 h-8 rounded-lg hover:bg-sunken flex items-center justify-center text-muted hover:text-ink transition-colors cursor-pointer"
+          >
+            <X size={17} />
+          </button>
+        </div>
+
+        <div>
+          <label htmlFor="new-user-name" className="label">
+            Nome
+          </label>
+          <input id="new-user-name" value={form.name} onChange={set("name")} className="input" maxLength={80} autoFocus />
+        </div>
+        <div>
+          <label htmlFor="new-user-email" className="label">
+            E-mail
+          </label>
+          <input id="new-user-email" type="email" value={form.email} onChange={set("email")} className="input" />
+        </div>
+        <div>
+          <label htmlFor="new-user-password" className="label">
+            Senha inicial
+          </label>
+          <input
+            id="new-user-password"
+            type="password"
+            autoComplete="new-password"
+            value={form.password}
+            onChange={set("password")}
+            placeholder="Mínimo de 6 caracteres"
+            className="input"
+          />
+        </div>
+
+        {error && (
+          <p role="alert" className="text-sm text-danger bg-danger-soft rounded-lg px-3 py-2.5">
+            {error}
+          </p>
+        )}
+
+        <div className="flex gap-3 pt-1">
+          <button type="button" onClick={onClose} disabled={saving} className="btn-secondary flex-1">
+            Cancelar
+          </button>
+          <button type="submit" disabled={saving} className="btn-primary flex-1">
+            <UserPlus size={16} />
+            {saving ? "Cadastrando..." : "Cadastrar"}
+          </button>
+        </div>
+      </form>
     </div>
   )
 }

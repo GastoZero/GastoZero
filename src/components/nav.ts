@@ -28,10 +28,10 @@ export const NAV_ITEMS: Record<UserRole, NavItem[]> = {
       icon: LayoutDashboard
     },
     {
-      label: "Usuários",
-      short: "Usuários",
-      page: "users",
-      icon: Users
+      label: "Administradores",
+      short: "Admins",
+      page: "admins",
+      icon: ShieldCheck
     },
     {
       label: "Relatórios",
@@ -46,10 +46,10 @@ export const NAV_ITEMS: Record<UserRole, NavItem[]> = {
       icon: CreditCard
     },
     {
-      label: "Administradores",
-      short: "Admins",
-      page: "admins",
-      icon: ShieldCheck
+      label: "Usuários",
+      short: "Usuários",
+      page: "users",
+      icon: Users
     },
     SETTINGS,
   ],

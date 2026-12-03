@@ -38,7 +38,7 @@ router.patch("/", async (req: AuthRequest, res) => {
     if (typeof notifications !== "object" || notifications === null) {
       return res.status(400).json({ error: "Preferências de notificação inválidas." })
     }
-    for (const key of ["billing", "renewal"] as const) {
+    for (const key of ["billing", "renewal", "day1", "day3", "day7"] as const) {
       if (!(key in notifications)) continue
       if (typeof notifications[key] !== "boolean") {
         return res.status(400).json({ error: "Preferências de notificação inválidas." })
