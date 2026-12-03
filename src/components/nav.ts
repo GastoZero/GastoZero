@@ -27,6 +27,12 @@ export const NAV_ITEMS: Record<UserRole, NavItem[]> = {
       icon: LayoutDashboard
     },
     {
+      label: "Administradores",
+      short: "Admins",
+      page: "admins",
+      icon: ShieldCheck
+    },
+        {
       label: "Usuários",
       short: "Usuários",
       page: "users",
@@ -44,12 +50,7 @@ export const NAV_ITEMS: Record<UserRole, NavItem[]> = {
       page: "admin-catalog",
       icon: CreditCard
     },
-    {
-      label: "Administradores",
-      short: "Admins",
-      page: "admins",
-      icon: ShieldCheck
-    },
+
     SETTINGS,
   ],
 

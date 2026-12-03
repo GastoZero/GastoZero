@@ -150,6 +150,10 @@ export function adminListUsers() {
   return request<AdminUser[]>("GET", "/admin/users")
 }
 
+export function adminCreateUser(data: { name: string; email: string; password: string }) {
+  return request<AdminUser>("POST", "/admin/users", data)
+}
+
 export function adminUserSubscriptions(userId: string) {
   return request<StoredSubscription[]>("GET", `/admin/users/${userId}/subscriptions`)
 }
@@ -180,6 +184,10 @@ export function adminListAdmins() {
 
 export function adminCreateAdmin(data: { name: string; email: string; password: string }) {
   return request<AccountSummary>("POST", "/admin/admins", data)
+}
+
+export function adminCreateCatalogService(data: Omit<CatalogService, "id">) {
+  return request<CatalogService>("POST", "/admin/catalog", data)
 }
 
 export function adminUpdateCatalogPrice(

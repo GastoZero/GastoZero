@@ -11,6 +11,10 @@ const userSchema = new Schema(
     notifications: {
       billing: { type: Boolean, default: true },
       renewal: { type: Boolean, default: true },
+      /** Antecedência dos lembretes de cobrança (tela Alertas). */
+      day1: { type: Boolean, default: true },
+      day3: { type: Boolean, default: true },
+      day7: { type: Boolean, default: false },
     },
     /** Moeda de exibição. Os valores das assinaturas são sempre salvos em BRL. */
     currency: { type: String, enum: CURRENCY_CODES, default: "BRL" },
@@ -31,6 +35,9 @@ export function toPublicUser(user: HydratedDocument<UserDoc>) {
     notifications: {
       billing: user.notifications?.billing ?? true,
       renewal: user.notifications?.renewal ?? true,
+      day1: user.notifications?.day1 ?? true,
+      day3: user.notifications?.day3 ?? true,
+      day7: user.notifications?.day7 ?? false,
     },
     currency: user.currency ?? "BRL",
   }

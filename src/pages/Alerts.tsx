@@ -1,7 +1,8 @@
 import { useState } from "react"
 import { Check, ArrowUpRight } from "lucide-react"
-import type { Subscription, Page } from "../types"
+import type { NotificationPrefs, Subscription, Page } from "../types"
 import { billingLabel, formatCurrency } from "../lib/format"
+import { alertWindow, dueAlerts, REMINDERS, type ReminderKey } from "../lib/alerts"
 import PageHeader from "../components/PageHeader"
 import ServiceMark from "../components/ServiceMark"
 import Switch from "../components/Switch"
@@ -10,26 +11,43 @@ import BillingCalendar from "../components/BillingCalendar"
 interface Props {
   subscriptions: Subscription[]
   navigate: (p: Page) => void
+  prefs: NotificationPrefs
+  /** Salva as preferências no perfil (API). */
+  onSavePrefs: (prefs: NotificationPrefs) => Promise<void>
 }
 
 type Tone = "danger" | "warn" | "neutral"
 
-export default function Alerts({ subscriptions, navigate }: Props) {
-  const [prefs, setPrefs] = useState({ day1: true, day3: true, day7: false })
+export default function Alerts({ subscriptions, navigate, prefs: savedPrefs, onSavePrefs }: Props) {
+  // Cópia local para o switch responder na hora; volta ao valor salvo se a API recusar.
+  const [prefs, setPrefs] = useState(savedPrefs)
+  const [prefsError, setPrefsError] = useState("")
   const [dismissed, setDismissed] = useState<Set<string>>(new Set())
 
-  const active = subscriptions
-    .filter(s => s.status === "active" && !dismissed.has(s.id))
+  const leadDays = alertWindow(prefs)
+  const due = dueAlerts(subscriptions, prefs)
+    .filter(s => !dismissed.has(s.id))
     .sort((a, b) => a.daysUntil - b.daysUntil)
   const groups: { label: string; description: string; tone: Tone; items: Subscription[] }[] = [
-    { label: "Urgente", description: "hoje ou amanhã", tone: "danger", items: active.filter(s => s.daysUntil <= 1) },
-    { label: "Próximos dias", description: "em até 3 dias", tone: "warn", items: active.filter(s => s.daysUntil > 1 && s.daysUntil <= 3) },
-    { label: "Próximas duas semanas", description: "em até 14 dias", tone: "neutral", items: active.filter(s => s.daysUntil > 3 && s.daysUntil <= 14) },
-    { label: "Mais adiante", description: "depois de 14 dias", tone: "neutral", items: active.filter(s => s.daysUntil > 14) },
+    { label: "Urgente", description: "hoje ou amanhã", tone: "danger", items: due.filter(s => s.daysUntil <= 1) },
+    { label: "Próximos dias", description: "em até 3 dias", tone: "warn", items: due.filter(s => s.daysUntil > 1 && s.daysUntil <= 3) },
+    { label: "Nesta semana", description: "em até 7 dias", tone: "neutral", items: due.filter(s => s.daysUntil > 3) },
   ]
-  const hasAny = groups.some(g => g.items.length > 0)
+  const hasAny = due.length > 0
+  const later = subscriptions.filter(s => s.status === "active" && s.daysUntil > leadDays).length
 
-  const togglePref = (k: keyof typeof prefs) => setPrefs(p => ({ ...p, [k]: !p[k] }))
+  const togglePref = async (k: ReminderKey) => {
+    const previous = prefs
+    const next = { ...prefs, [k]: !prefs[k] }
+    setPrefs(next)
+    setPrefsError("")
+    try {
+      await onSavePrefs(next)
+    } catch (err) {
+      setPrefs(previous)
+      setPrefsError(err instanceof Error ? err.message : "Não foi possível salvar a preferência.")
+    }
+  }
   const dismiss = (id: string) => setDismissed(prev => new Set([...prev, id]))
 
   return (
@@ -49,7 +67,19 @@ export default function Alerts({ subscriptions, navigate }: Props) {
               ),
           )}
           {!hasAny && (
-            <div className="card border-dashed p-10 text-center text-muted text-sm">Nenhum alerta pendente.</div>
+            <div className="card border-dashed p-10 text-center text-muted text-sm">
+              {leadDays === 0
+                ? "Lembretes desligados. Escolha uma antecedência em “Quando avisar”."
+                : leadDays === 1
+                  ? "Nenhuma cobrança até amanhã."
+                  : `Nenhuma cobrança nos próximos ${leadDays} dias.`}
+            </div>
+          )}
+          {leadDays > 0 && later > 0 && (
+            <p className="text-xs text-muted">
+              {later === 1 ? "1 cobrança mais adiante" : `${later} cobranças mais adiante`}: veja no calendário. O aviso
+              aparece aqui {leadDays === 1 ? "1 dia" : `${leadDays} dias`} antes de vencer.
+            </p>
           )}
         </div>
 
@@ -59,10 +89,15 @@ export default function Alerts({ subscriptions, navigate }: Props) {
             <h2 className="font-bold text-ink text-lg mb-1">Quando avisar</h2>
             <p className="text-xs text-muted mb-4">Antecedência dos lembretes de cobrança.</p>
             <div className="divide-y divide-line">
-              <PrefRow label="1 dia antes" checked={prefs.day1} onChange={() => togglePref("day1")} />
-              <PrefRow label="3 dias antes" checked={prefs.day3} onChange={() => togglePref("day3")} />
-              <PrefRow label="7 dias antes" checked={prefs.day7} onChange={() => togglePref("day7")} />
+              {REMINDERS.map(r => (
+                <PrefRow key={r.key} label={r.label} checked={prefs[r.key]} onChange={() => void togglePref(r.key)} />
+              ))}
             </div>
+            {prefsError && (
+              <p role="alert" className="mt-3 text-sm text-danger bg-danger-soft rounded-lg px-3 py-2.5">
+                {prefsError}
+              </p>
+            )}
           </div>
         </aside>
       </div>

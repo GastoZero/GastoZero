@@ -18,6 +18,7 @@ import AdminAdmins from "./pages/admin/Admins"
 import Sidebar from "./components/Sidebar"
 import BottomNav from "./components/BottomNav"
 import { HOME_PAGE } from "./components/nav"
+import { dueAlerts } from "./lib/alerts"
 import AdminCatalog from "./pages/admin/Catalog"
 import AdminOverview from "./pages/admin/Overview"
 
@@ -218,13 +219,21 @@ export default function App() {
       />
     ),
     simulator: <Simulator subscriptions={subscriptions} navigate={navigate} />,
-    alerts: <Alerts subscriptions={subscriptions} navigate={navigate} />,
+    alerts: (
+      <Alerts
+        subscriptions={subscriptions}
+        navigate={navigate}
+        prefs={profile.notifications}
+        onSavePrefs={notifications => saveProfile({ notifications })}
+      />
+    ),
     settings,
   }
 
   const pages = profile.role === "admin" ? adminPages : userPages
 
-  const upcomingAlerts = subscriptions.filter(s => s.status === "active" && s.daysUntil <= 3).length
+  // Mesmo critério da tela Alertas: respeita a antecedência escolhida pelo usuário.
+  const upcomingAlerts = dueAlerts(subscriptions, profile.notifications).length
 
   return (
     <div className="flex h-full bg-canvas overflow-hidden print:block print:h-auto print:overflow-visible">
